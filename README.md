@@ -49,7 +49,10 @@ A right click on a project keeps it in the list, takes it out, or lets you chang
 
 **[Download macwin.exe](https://github.com/sergiiopm/macwin/releases/latest/download/macwin.exe)**, put it in a folder where it can stay, and open it. There is nothing to install, and it does not ask for administrator rights.
 
-Windows warns that it does not know the author, because the file is not signed. Choose "More info" and then "Run anyway".
+The file is not signed and few people have downloaded it yet, so there is a warning on the way.
+
+- Edge holds it back in its list of downloads. Choose "Keep" in the three dots next to it, and then "Keep anyway" in the arrow of the "Delete" button.
+- With other browsers, it is Windows that warns when you open it. Choose "More info" and then "Run anyway".
 
 A right click on the bar opens its menu, where you can make macwin start with Windows, choose between three styles (glass, clear and dark) and set the rest of the options. `Win+Shift+B` turns it off and on. Light and dark mode follow the ones of Windows. The menus are in English, or in Spanish if your Windows is, and the same menu changes from one to the other.
 
