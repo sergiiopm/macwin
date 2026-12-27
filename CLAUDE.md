@@ -9,7 +9,7 @@ A top bar and a dock like those of macOS, for Windows 11, in Rust + Win32 (crate
 - **Shortcut** Win+Shift+B turns it off and on (Win+Alt+D belongs to Windows, and before choosing another one check that `RegisterHotKey` does not fail).
 - **To close it**, `macwin --quit`. Never `Stop-Process -Name macwin`, which also kills the `--guard` process and leaves the Windows taskbar hidden.
 - **To diagnose**, `%TEMP%\macwin.log` (decisions about full screen, environments that were closed…), `macwin --list-windows` (which windows the dock sees and how it groups them) and `macwin --list-dev` (which development environments it finds).
-- **Settings** in `HKCU\Software\macwin` (style, hide the dock, hide the taskbar, city of the weather). In `%APPDATA%\macwin`, what is pinned to the dock (`dock.txt`), the projects it can start (`projects.txt`) and, optionally, switches of your own (`switches.txt`).
+- **Settings** in `HKCU\Software\macwin` (style, hide the dock, hide the taskbar, language, city of the weather). In `%APPDATA%\macwin`, what is pinned to the dock (`dock.txt`), the projects it can start (`projects.txt`) and, optionally, switches of your own (`switches.txt`).
 
 ## Architecture (`src/`)
 
@@ -28,8 +28,8 @@ A top bar and a dock like those of macOS, for Windows 11, in Rust + Win32 (crate
   - `picker.rs`, DWM thumbnails when there are 2 or more windows.
   - `frame.rs`, the clock of frames with `DwmFlush`.
   - `icons.rs`, icons through `IShellItemImageFactory` + WIC.
-- The rest of the bar is in `audio.rs` (Core Audio with callbacks), `network.rs` (WLAN + NLM), `weather.rs` (Open-Meteo through WinHTTP in a thread, every 15 minutes, with icons drawn by hand in `render.rs` because Segoe Fluent does not have the whole set), `city.rs` (choosing the city), `sysinfo.rs`, `clock.rs`, `foreground.rs` (name of the active app) and `theme.rs`.
-- `i18n.rs`, the language of the menus. Every text that is seen goes through `t("English", "Español")`. `MACWIN_LANG=en` or `es` shows the other language without changing Windows. The log and the command line are only in English.
+- The rest of the bar is in `audio.rs` (Core Audio with callbacks), `network.rs` (WLAN + NLM), `weather.rs` (Open-Meteo through WinHTTP in a thread, every 15 minutes, with icons drawn by hand in `render.rs` because Segoe Fluent does not have the whole set, in the degrees of the country set in Windows), `city.rs` (choosing the city), `sysinfo.rs`, `clock.rs`, `foreground.rs` (name of the active app) and `theme.rs`.
+- `i18n.rs`, the language of the menus. Every text that is seen goes through `t("English", "Español")`. The one chosen in the menu of the bar goes before the one of Windows, and `MACWIN_LANG=en` or `es` before both. The log and the command line are only in English.
 
 ## Known traps
 

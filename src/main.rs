@@ -117,6 +117,7 @@ const MENU_EXIT: i32 = 101;
 const MENU_DOCK_AUTOHIDE: i32 = 102;
 const MENU_HIDE_TASKBAR: i32 = 103;
 const MENU_CITY: i32 = 104;
+const MENU_LANGUAGE: i32 = 105;
 const MENU_STYLE_BASE: i32 = 200;
 // Menu of environments, 300 + 10·environment + action (0 close, 1 folder, 2-5
 // ports, 6 saved address).
@@ -736,6 +737,17 @@ impl App {
         }
     }
 
+    /// The menus are written each time they open. What is already on the screen is not.
+    fn on_language_changed(&mut self) {
+        self.names = foreground::NameCache::default();
+        if let Some(dock) = &mut self.dock {
+            dock.rename();
+        }
+        self.update_clock();
+        self.front = HWND::default();
+        self.recheck_foreground();
+    }
+
     /// A download of the weather has ended (well or badly).
     fn on_weather(&mut self) {
         let fresh = weather::take();
@@ -1321,6 +1333,8 @@ fn show_context_menu(at: POINT, state: &MenuState) -> i32 {
             .checked(state.hide_taskbar),
         Entry::item(MENU_CITY, t("Weather city…", "Ciudad del tiempo…"))
             .hint(ellipsize(state.city.as_deref().unwrap_or_default(), 20)),
+        // It is written in the other language, for whoever does not understand this one.
+        Entry::item(MENU_LANGUAGE, t("Menús en español", "Menus in English")),
         Entry::Separator,
         Entry::item(MENU_TOGGLE, t("Turn off macwin", "Desactivar macwin")).hint("Win+Shift+B"),
         Entry::item(MENU_EXIT, t("Quit macwin", "Salir de macwin")),
@@ -1551,6 +1565,10 @@ fn bar_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<L
                         if city::pick(at, state.light) {
                             with_app(|app| app.on_city_changed());
                         }
+                    }
+                    MENU_LANGUAGE => {
+                        i18n::switch();
+                        with_app(|app| app.on_language_changed());
                     }
                     MENU_EXIT => {
                         let _ = PostMessageW(Some(main_hwnd()), WM_CLOSE, WPARAM(0), LPARAM(0));

@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_IMEASURE};
+use windows::Win32::Globalization::GetUserDefaultGeoName;
 use windows::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS,
     WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect,
@@ -36,7 +36,7 @@ pub enum Sky {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Weather {
-    /// In the degrees of the region set in Windows, without decimals.
+    /// In the degrees of the country set in Windows, without decimals.
     pub temp: i32,
     pub sky: Sky,
     /// By day (sun) or by night (moon).
@@ -109,11 +109,20 @@ fn handle(h: *mut c_void) -> Option<Handle> {
     (!h.is_null()).then_some(Handle(h))
 }
 
-/// Does the region set in Windows use the measures of the United States?
+/// The degrees go by the country set in Windows. The format of dates and measures does not
+/// tell, because it is the American one in many computers outside of the United States.
 fn fahrenheit() -> bool {
-    let mut measure = [0u16; 2];
-    unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_IMEASURE, Some(&mut measure)) };
-    measure[0] == b'1' as u16
+    let mut country = [0u16; 16];
+    let len = unsafe { GetUserDefaultGeoName(&mut country) };
+    measures_in_fahrenheit(&String::from_utf16_lossy(&country[..(len.max(1) - 1) as usize]))
+}
+
+/// The United States and their territories, and the few others that use it.
+fn measures_in_fahrenheit(country: &str) -> bool {
+    matches!(
+        country,
+        "US" | "PR" | "GU" | "VI" | "AS" | "MP" | "LR" | "BS" | "BZ" | "KY" | "PW" | "FM" | "MH"
+    )
 }
 
 fn fetch(city: &City) -> Option<Weather> {
@@ -215,6 +224,12 @@ mod tests {
             parse(body),
             Some(Weather { temp: 17, sky: Sky::Rain, day: false })
         );
+    }
+
+    #[test]
+    fn degrees_of_each_country() {
+        assert!(measures_in_fahrenheit("US"));
+        assert!(!measures_in_fahrenheit("ES") && !measures_in_fahrenheit("GB") && !measures_in_fahrenheit(""));
     }
 
     #[test]

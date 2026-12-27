@@ -935,6 +935,12 @@ impl Dock {
         self.refresh();
     }
 
+    /// The language of the menus has changed, and some names go with it.
+    pub fn rename(&mut self) {
+        self.names = NameCache::default();
+        self.reload_pinned();
+    }
+
     /// Messages from Windows about windows. It only refreshes if they can affect the dock.
     pub fn on_window_event(&mut self, event: u32, hwnd: HWND) {
         let known = self.known.contains(&(hwnd.0 as isize));

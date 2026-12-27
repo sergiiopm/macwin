@@ -57,7 +57,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 The script builds it, copies it to `%LOCALAPPDATA%\Programs\macwin` and sets it to start with Windows. It does not ask for administrator rights. Run it again to update, or with `-Uninstall` to remove it.
 
-`Win+Shift+B` turns macwin off and on, and a right click on the bar opens its menu, with three styles (glass, clear and dark) and the rest of the options. Light and dark mode follow the ones of Windows. The menus are in English, or in Spanish if your Windows is.
+`Win+Shift+B` turns macwin off and on, and a right click on the bar opens its menu, with three styles (glass, clear and dark) and the rest of the options. Light and dark mode follow the ones of Windows. The menus are in English, or in Spanish if your Windows is, and the same menu changes from one to the other.
 
 ## If something goes wrong, Windows stays as it was
 
@@ -69,7 +69,7 @@ It has no telemetry and no account. The only thing that goes out to the Internet
 
 | Where | What |
 | --- | --- |
-| `HKCU\Software\macwin` | Style, options and the city |
+| `HKCU\Software\macwin` | Style, options, language and the city |
 | `%APPDATA%\macwin\dock.txt` | The apps of the dock, one per line |
 | `%APPDATA%\macwin\projects.txt` | The projects it can start, with their command and their address |
 | `%APPDATA%\macwin\switches.txt` | Optional. Switches of your own at the end of the projects menu (the format is in [switches.rs](src/switches.rs)) |

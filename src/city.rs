@@ -144,7 +144,7 @@ fn search(turn: u32, name: String, waker: glassmenu::Waker) {
         let path = format!(
             "/v1/search?name={}&count={MAX_CITIES}&language={}&format=json",
             escape(&name),
-            escape(i18n::code())
+            escape(&i18n::code())
         );
         let found = match weather::get("geocoding-api.open-meteo.com", &path) {
             Some(body) => Found::Cities(parse(&body)),
