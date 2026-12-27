@@ -24,6 +24,7 @@ mod log;
 mod network;
 mod render;
 mod settings;
+mod startup;
 mod style;
 mod switches;
 mod sysinfo;
@@ -77,7 +78,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetTimer, SetWindowPos, ShowWindow, TranslateMessage, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
     WM_ACTIVATE, WM_APP, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ERASEBKGND,
     WM_HOTKEY, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT,
-    PBT_APMRESUMEAUTOMATIC, WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER,
+    PBT_APMRESUMEAUTOMATIC, WM_ENDSESSION, WM_POWERBROADCAST, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER,
     WM_WINDOWPOSCHANGED, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
     WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
@@ -118,6 +119,7 @@ const MENU_DOCK_AUTOHIDE: i32 = 102;
 const MENU_HIDE_TASKBAR: i32 = 103;
 const MENU_CITY: i32 = 104;
 const MENU_LANGUAGE: i32 = 105;
+const MENU_STARTUP: i32 = 106;
 const MENU_STYLE_BASE: i32 = 200;
 // Menu of environments, 300 + 10·environment + action (0 close, 1 folder, 2-5
 // ports, 6 saved address).
@@ -529,6 +531,7 @@ impl App {
             style: self.state.style,
             dock_autohide: self.dock.as_ref().is_some_and(|d| d.autohide()),
             hide_taskbar: self.hide_taskbar,
+            startup: startup::enabled(),
             city: city::City::saved().map(|c| c.name),
             light: self.state.light,
         }
@@ -989,6 +992,8 @@ struct MenuState {
     style: Style,
     dock_autohide: bool,
     hide_taskbar: bool,
+    /// It starts with Windows.
+    startup: bool,
     /// The city of the weather, if there is one.
     city: Option<String>,
     light: bool,
@@ -1331,6 +1336,7 @@ fn show_context_menu(at: POINT, state: &MenuState) -> i32 {
             .checked(state.dock_autohide),
         Entry::item(MENU_HIDE_TASKBAR, t("Hide the Windows taskbar", "Ocultar la barra de tareas de Windows"))
             .checked(state.hide_taskbar),
+        Entry::item(MENU_STARTUP, t("Start with Windows", "Iniciar con Windows")).checked(state.startup),
         Entry::item(MENU_CITY, t("Weather city…", "Ciudad del tiempo…"))
             .hint(ellipsize(state.city.as_deref().unwrap_or_default(), 20)),
         // It is written in the other language, for whoever does not understand this one.
@@ -1437,6 +1443,14 @@ fn main_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 let what = PCWSTR(lparam.0 as *const u16);
                 if !what.is_null() && what.to_string().is_ok_and(|s| s == "ImmersiveColorSet") {
                     with_app(|app| app.on_theme_changed());
+                }
+                None
+            }
+            WM_ENDSESSION => {
+                // The guard ends with the session too. If macwin is not coming back in the
+                // next one, this is the moment to leave the taskbar as it was.
+                if wparam.0 != 0 && !startup::enabled() && with_app(|app| app.set_enabled(false)).is_none() {
+                    release_reserved_space();
                 }
                 None
             }
@@ -1566,6 +1580,7 @@ fn bar_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<L
                             with_app(|app| app.on_city_changed());
                         }
                     }
+                    MENU_STARTUP => startup::set(!state.startup),
                     MENU_LANGUAGE => {
                         i18n::switch();
                         with_app(|app| app.on_language_changed());

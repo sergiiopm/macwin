@@ -7,7 +7,7 @@ A top bar and a dock like those of macOS, for Windows 11.
   <img src="assets/desk.png" alt="A Windows 11 desktop with a glass bar at the top and a dock at the bottom, with one of its icons growing under the pointer">
 </picture>
 
-It is a single program of less than 1 MB, written in Rust on top of the Windows API. There is no browser inside and nothing to configure before using it. With two monitors it takes about 40 MB of memory, and next to nothing of the processor while you do not touch it.
+It is a single program of about 1 MB, written in Rust on top of the Windows API. There is no browser inside and nothing to configure before using it. With two monitors it takes about 40 MB of memory, and next to nothing of the processor while you do not touch it.
 
 ## The bar
 
@@ -47,7 +47,17 @@ A right click on a project keeps it in the list, takes it out, or lets you chang
 
 ## Install
 
-There is no installer to download yet, so it is built from here. You need [Rust](https://rustup.rs).
+**[Download macwin.exe](https://github.com/sergiiopm/macwin/releases/latest/download/macwin.exe)**, put it in a folder where it can stay, and open it. There is nothing to install, and it does not ask for administrator rights.
+
+Windows warns that it does not know the author, because the file is not signed. Choose "More info" and then "Run anyway".
+
+A right click on the bar opens its menu, where you can make macwin start with Windows, choose between three styles (glass, clear and dark) and set the rest of the options. `Win+Shift+B` turns it off and on. Light and dark mode follow the ones of Windows. The menus are in English, or in Spanish if your Windows is, and the same menu changes from one to the other.
+
+To update it, quit macwin from its menu and put the new file in the place of the old one. To remove it, untick "Start with Windows", quit it and delete the file.
+
+### Build it yourself
+
+You need [Rust](https://rustup.rs).
 
 ```powershell
 git clone https://github.com/sergiiopm/macwin
@@ -55,13 +65,11 @@ cd macwin
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-The script builds it, copies it to `%LOCALAPPDATA%\Programs\macwin` and sets it to start with Windows. It does not ask for administrator rights. Run it again to update, or with `-Uninstall` to remove it.
-
-`Win+Shift+B` turns macwin off and on, and a right click on the bar opens its menu, with three styles (glass, clear and dark) and the rest of the options. Light and dark mode follow the ones of Windows. The menus are in English, or in Spanish if your Windows is, and the same menu changes from one to the other.
+The script builds it, copies it to `%LOCALAPPDATA%\Programs\macwin` and sets it to start with Windows. Run it again to update, or with `-Uninstall` to remove it.
 
 ## If something goes wrong, Windows stays as it was
 
-macwin hides the Windows taskbar, so it takes care of giving it back. A second process, which does nothing else, watches the first one and puts the taskbar back in its place if macwin closes in any way, even from the Task Manager.
+macwin hides the Windows taskbar, so it takes care of giving it back. A second process, which does nothing else, watches the first one and puts the taskbar back in its place if macwin closes in any way, even from the Task Manager. If you restart the computer and macwin is not set to start with Windows, you find the taskbar as it was.
 
 ## What it keeps and what it sends
 
