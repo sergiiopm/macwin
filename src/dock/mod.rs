@@ -788,6 +788,7 @@ impl Dock {
             return;
         }
         self.windows_visible = true;
+        self.renew_icons();
         self.render();
         unsafe {
             let _ = ShowWindow(self.panel, SW_SHOWNOACTIVATE);
@@ -926,7 +927,28 @@ impl Dock {
             let bottom = self.layer_px.bottom;
             self.update_layer_rect(bottom);
         }
+        if self.windows_visible {
+            self.renew_icons();
+        }
         self.render();
+    }
+
+    /// An app that is updated may bring another icon. Its files are looked at when the dock
+    /// comes up and, while it is in sight, when windows come and go. Never while drawing.
+    fn renew_icons(&mut self) {
+        let size = self.icon_px();
+        for entry in &self.entries {
+            let key = entry.icon_key();
+            let renewed = self.icons.renew(&key, &entry.icon_sources, size);
+            if let (true, Some(target)) = (renewed, &mut self.gfx.target) {
+                target.bitmaps.remove(&key);
+            }
+        }
+    }
+
+    /// Side of the largest icon that is drawn, in px.
+    fn icon_px(&self) -> i32 {
+        (MAX_ICON * self.dpi as f32 / 96.0).ceil() as i32
     }
 
     fn reload_pinned(&mut self) {
@@ -1074,7 +1096,7 @@ impl Dock {
         let w = self.layer_px.right - self.layer_px.left;
         let h = self.layer_px.bottom - self.layer_px.top;
         self.gfx.ensure(w, h, dpi)?;
-        let icon_px = (MAX_ICON * dpi / 96.0).ceil() as i32;
+        let icon_px = self.icon_px();
 
         // Icons that we do not have as a Direct2D bitmap yet.
         {

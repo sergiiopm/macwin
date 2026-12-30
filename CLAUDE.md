@@ -29,7 +29,7 @@ A top bar and a dock like those of macOS, for Windows 11, in Rust + Win32 (crate
   - `apps.rs`, grouping by AppUserModelID (one icon for each Chrome profile).
   - `picker.rs`, DWM thumbnails when there are 2 or more windows.
   - `frame.rs`, the clock of frames with `DwmFlush`.
-  - `icons.rs`, icons through `IShellItemImageFactory` + WIC.
+  - `icons.rs`, icons of the files themselves (`IExtractIconW`) or, if they have none, through `IShellItemImageFactory`, and WIC. Each one is kept with the date and size of its files. `Dock::renew_icons` looks at them when the dock comes up and, while it is in sight, when windows come and go, so an app that is updated changes its icon by itself.
 - The rest of the bar is in `audio.rs` (Core Audio with callbacks), `network.rs` (WLAN + NLM), `weather.rs` (Open-Meteo through WinHTTP in a thread, every 15 minutes, with icons drawn by hand in `render.rs` because Segoe Fluent does not have the whole set, in the degrees of the country set in Windows), `city.rs` (choosing the city), `sysinfo.rs`, `clock.rs`, `foreground.rs` (name of the active app) and `theme.rs`.
 - `i18n.rs`, the language of the menus. Every text that is seen goes through `t("English", "Español")`. The one chosen in the menu of the bar goes before the one of Windows, and `MACWIN_LANG=en` or `es` before both. The log and the command line are only in English.
 
@@ -38,6 +38,7 @@ A top bar and a dock like those of macOS, for Windows 11, in Rust + Win32 (crate
 - **Recording with the Snipping Tool**. Neither `ABN_FULLSCREENAPP` nor the foreground window can be trusted. `fullscreen_window_on()` looks for the real window that covers the monitor and leaves out capture tools, topmost overlays, windows with display affinity and cloaked windows (TextInputHost).
 - **Do not raise the bar in the z-order**. `Bar::place` uses `SWP_NOZORDER`. Otherwise it covers the overlay of the Snipping Tool.
 - **Events get lost**. One that arrives while `with_app` is busy is dropped, and an app that takes the front for an instant and closes does not say that it has given it back. That is why every two seconds `TIMER_STATS` looks again at the taskbar and at the window in front.
+- **Icons that never change**. Within a process, `IShellItemImageFactory` gives for ever the first icon that it read from each path, even if the file is another one, and `SHChangeNotify` does not make it forget. To see a change, the file has to be read (`IExtractIconW`, or `SHDefExtractIconW`).
 - **Arrow of the hidden icons**. Do not simulate Enter, because it opened the first icon. The button is invoked through UI Automation and the focus goes back to the previous window.
 - **Encoding**. The `.rs` files have accents. Do not edit them with `Get-Content`/`Set-Content` of PowerShell 5.1, which read ANSI and spoil the UTF-8.
 - **`install.ps1`**. Do not set `$ErrorActionPreference = 'Stop'`, because cargo writes to stderr and PowerShell 5.1 takes it for an error. It opens macwin through `explorer.exe`, not with `Start-Process`, because what an agent starts can be killed when its session ends, together with the `--guard` process, and then the Windows taskbar stays hidden. To open it by hand from an agent, do the same.
