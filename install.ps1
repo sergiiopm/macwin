@@ -39,5 +39,7 @@ if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 New-Item -ItemType Directory -Force $dest | Out-Null
 Copy-Item $built $exe -Force -ErrorAction Stop
 Set-ItemProperty $runKey -Name macwin -Value "`"$exe`""
-Start-Process $exe
+# Through Explorer, so that macwin does not hang from this console. An agent or an editor
+# that runs the script may kill everything it started when its session ends.
+explorer.exe $exe
 "macwin is installed in $exe and starts with Windows."
