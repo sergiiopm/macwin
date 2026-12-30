@@ -13,7 +13,7 @@ It is a single program of about 1 MB, written in Rust on top of the Windows API.
 
 It goes at the top of every monitor, and windows respect its place when they are maximized.
 
-- The Windows logo opens the Start menu, and next to it is the name of the app you are using.
+- The Windows logo opens the Start menu, and next to it is the name of the app you are using. An app can add a short notice of its own, and then you see "Mail (3)" instead of "Mail".
 - Processor and memory use. A click opens the Task Manager.
 - Network and volume. A click opens the quick settings, and the mouse wheel over the volume changes it.
 - The weather of your city, which you choose with a right click on the bar.

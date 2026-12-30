@@ -1,5 +1,6 @@
 //! Readable name of the app in the foreground ("Google Chrome", "Spotify"…), taken
-//! from the description of the executable itself.
+//! from the description of the executable itself, and the notice that the app may add
+//! to it in the title of its window ("Mail (3)").
 
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -20,12 +21,21 @@ use windows::core::{HSTRING, PWSTR, w};
 
 use crate::i18n::t;
 
+/// Longest notice that is shown whole, in characters.
+const MAX_NOTICE: usize = 40;
+
 #[derive(Default)]
 pub struct NameCache {
     by_exe: HashMap<String, String>,
 }
 
 impl NameCache {
+    /// What the bar shows for a window, the name of its app and its notice if it has one.
+    /// `None` as in `name_for`.
+    pub fn label_for(&mut self, hwnd: HWND) -> Option<String> {
+        self.name_for(hwnd).map(|name| with_notice(&name, &window_title(hwnd)))
+    }
+
     /// `None` means "do not change the name", for passing windows of the system (taskbar,
     /// Alt+Tab…) that should not be shown as the active app.
     pub fn name_for(&mut self, hwnd: HWND) -> Option<String> {
@@ -91,6 +101,22 @@ impl NameCache {
         };
         self.by_exe.insert(exe.to_string(), name.clone());
         name
+    }
+}
+
+/// An app can put a short notice of its own in the bar. When the title of its window is
+/// just its name and something in brackets ("Mail (3)", "Mail (3 unread)"), all of it is
+/// shown. Any other title talks about what is open, and the name goes alone.
+fn with_notice(name: &str, title: &str) -> String {
+    let notice = title
+        .trim()
+        .strip_prefix(name)
+        .and_then(|rest| rest.trim_start().strip_prefix('(')?.strip_suffix(')'))
+        .map(str::trim)
+        .filter(|notice| !notice.is_empty() && !notice.contains(['(', ')']));
+    match notice {
+        Some(notice) => format!("{name} ({})", crate::ellipsize(notice, MAX_NOTICE)),
+        None => name.to_string(),
     }
 }
 
@@ -194,5 +220,48 @@ fn file_description(path: &str) -> Option<String> {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notice_goes_after_the_name() {
+        for title in ["Mail (3)", "Mail (3 unread)", "Mail (offline)"] {
+            assert_eq!(with_notice("Mail", title), title);
+        }
+        // The name may have brackets too.
+        assert_eq!(with_notice("Player (64-bit)", "Player (64-bit) (paused)"), "Player (64-bit) (paused)");
+        assert_eq!(with_notice("Player (64-bit)", "Player (64-bit)"), "Player (64-bit)");
+    }
+
+    #[test]
+    fn with_any_other_title_the_name_goes_alone() {
+        for title in [
+            "",
+            "Mail",
+            "(3) Mail",
+            "Inbox (3) - Mail",
+            "Mail - Inbox (3)",
+            "Mail (3) - Inbox",
+            "Mail (3) - Trip (photos)",
+            "Mail, 3 unread",
+            "Mailbox (3)",
+            "mail (3)",
+            "Mail (3",
+            "Mail ( )",
+        ] {
+            assert_eq!(with_notice("Mail", title), "Mail", "with the title {title:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_notice_is_cut_and_the_name_is_not() {
+        let fits = "ñ".repeat(MAX_NOTICE);
+        assert_eq!(with_notice("Mail", &format!("Mail ({fits})")), format!("Mail ({fits})"));
+        let cut = format!("Mail ({}…)", "ñ".repeat(MAX_NOTICE - 1));
+        assert_eq!(with_notice("Mail", &format!("Mail ({fits}ñ)")), cut);
     }
 }

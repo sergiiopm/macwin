@@ -865,11 +865,17 @@ impl App {
 
     /// An app that comes to the front for an instant and closes does not always say that it
     /// has given the front back, and its name would stay in the bar. This is for asking now
-    /// and then. Our own menus do not count.
+    /// and then, also for its title, whose changes can get lost too. Our own menus do not
+    /// count.
     fn recheck_foreground(&mut self) {
         let front = unsafe { GetForegroundWindow() };
-        if front != self.front && !foreground::is_ours(front) {
+        if foreground::is_ours(front) {
+            return;
+        }
+        if front != self.front {
             self.on_foreground(front);
+        } else {
+            self.update_name();
         }
     }
 
@@ -882,7 +888,12 @@ impl App {
         if let Some(dock) = &self.dock {
             dock.on_foreground(hwnd);
         }
-        if let Some(name) = self.names.name_for(hwnd) {
+        self.update_name();
+    }
+
+    /// Puts in the bar the name of the app in front, with its notice if it has one.
+    fn update_name(&mut self) {
+        if let Some(name) = self.names.label_for(self.front) {
             if name != self.state.app_name {
                 self.state.app_name = name;
                 self.invalidate_all();
@@ -1747,6 +1758,14 @@ unsafe extern "system" fn on_win_event(
             taskbar::hide_window();
         }
         return;
+    }
+    // The app in front keeps its notice in the title.
+    if event == EVENT_OBJECT_NAMECHANGE {
+        with_app(|app| {
+            if hwnd == app.front {
+                app.update_name();
+            }
+        });
     }
     dock::on_win_event(event, hwnd);
 }

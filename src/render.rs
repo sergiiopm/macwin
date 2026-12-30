@@ -23,9 +23,9 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_METRICS, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
     DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_LINE_METRICS,
-    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_METRICS,
-    DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory, IDWriteFactory, IDWriteFontCollection,
-    IDWriteTextFormat, IDWriteTextLayout,
+    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_METRICS, DWRITE_TRIMMING,
+    DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory,
+    IDWriteFactory, IDWriteFontCollection, IDWriteTextFormat, IDWriteTextLayout,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::core::{BOOL, HSTRING, Interface, Result, w};
@@ -67,6 +67,7 @@ pub enum Item {
 
 #[derive(Default)]
 pub struct BarState {
+    /// Name of the app in front, with its notice if it has one.
     pub app_name: String,
     pub clock: String,
     pub cpu: Option<u32>,
@@ -186,6 +187,19 @@ pub fn text_format(
     }
 }
 
+/// From now on, a text of this format that does not fit in its width is cut with "…".
+pub fn cut_with_ellipsis(dwrite: &IDWriteFactory, format: &IDWriteTextFormat) -> Result<()> {
+    unsafe {
+        let sign = dwrite.CreateEllipsisTrimmingSign(format)?;
+        let trimming = DWRITE_TRIMMING {
+            granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+            delimiter: 0,
+            delimiterCount: 0,
+        };
+        format.SetTrimming(&trimming, &sign)
+    }
+}
+
 /// Icons of the symbol font of Windows (Segoe Fluent Icons in Windows 11, Segoe
 /// MDL2 Assets in Windows 10).
 fn volume_glyph(v: VolumeStatus) -> &'static str {
@@ -233,6 +247,7 @@ impl Renderer {
                 icon: text_format(&dwrite, icons, DWRITE_FONT_WEIGHT_NORMAL, ICON_SIZE)?,
                 small_icon: text_format(&dwrite, icons, DWRITE_FONT_WEIGHT_NORMAL, 11.0)?,
             };
+            cut_with_ellipsis(&dwrite, &formats.bold)?;
             let round_stroke = factory.CreateStrokeStyle(
                 &D2D1_STROKE_STYLE_PROPERTIES {
                     startCap: D2D1_CAP_STYLE_ROUND,
@@ -342,6 +357,13 @@ impl Renderer {
         }
     }
 
+    /// The name of the app in front, cut if it does not fit in `room`.
+    fn name_layout(&self, name: &str, room: f32) -> Result<IDWriteTextLayout> {
+        let (layout, _) = self.layout(name, &self.formats.bold)?;
+        unsafe { layout.SetMaxWidth(room.max(0.0))? };
+        Ok(layout)
+    }
+
     /// `hover` is the item that has the pointer on it in this bar (each monitor has its
     /// own).
     pub fn render(&mut self, hwnd: HWND, state: &BarState, hover: Option<Item>) -> Result<()> {
@@ -399,7 +421,7 @@ impl Renderer {
             }
         }
 
-        // --- Left, Windows logo and active app ---
+        // --- Left, Windows logo ---
         let logo_box = rect(PAD_X, HL_TOP, PAD_X + LOGO_SIZE + 2.0 * (ITEM_PAD + 3.0), HL_BOTTOM);
         highlight(Item::Logo, logo_box);
         hits.push((Item::Logo, logo_box));
@@ -418,8 +440,6 @@ impl Renderer {
                 t.rt.FillRectangle(&r, &t.text);
             }
         }
-        let (name, _) = self.layout(&state.app_name, &self.formats.bold)?;
-        text(&name, logo_box.right + 6.0, &t.text);
 
         // --- Right, from right to left ---
         let mut right = width - PAD_X;
@@ -562,6 +582,10 @@ impl Renderer {
         let (chevron, w) = self.layout("\u{E70D}", &self.formats.small_icon)?;
         let x = slot(Item::Tray, w);
         text(&chevron, x, &t.text);
+
+        // --- The app in front, in the room that is left between both sides ---
+        let x = logo_box.right + 6.0;
+        text(&self.name_layout(&state.app_name, right - x)?, x, &t.text);
 
         let result = unsafe { t.rt.EndDraw(None, None) };
         self.hits = hits;
@@ -718,4 +742,29 @@ fn weather_shapes(factory: &ID2D1Factory, weather: Weather) -> Result<Vec<Shape>
         }
     }
     Ok(shapes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_that_does_not_fit_is_cut() {
+        let renderer = Renderer::new().unwrap();
+        let width = |name: &str, room: f32| unsafe {
+            let mut metrics = DWRITE_TEXT_METRICS::default();
+            renderer.name_layout(name, room).unwrap().GetMetrics(&mut metrics).unwrap();
+            metrics.width
+        };
+        let long = format!("Mail ({})", "3 unread and more ".repeat(5));
+        let whole = width(&long, 4096.0);
+        assert!(whole > 300.0);
+        for room in [300.0, 120.0, 40.0] {
+            assert!(width(&long, room) <= room, "it does not fit in {room}");
+        }
+        // One that fits stays as it is.
+        assert_eq!(width("Mail (3)", 300.0), width("Mail (3)", 4096.0));
+        // On a monitor so narrow that there is no room, it does not fail.
+        assert!(renderer.name_layout(&long, -20.0).is_ok());
+    }
 }

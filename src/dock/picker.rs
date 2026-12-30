@@ -18,8 +18,7 @@ use windows::Win32::Graphics::Direct2D::{
     ID2D1Factory, ID2D1HwndRenderTarget, ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TRIMMING,
-    DWRITE_TRIMMING_GRANULARITY_CHARACTER, IDWriteFactory, IDWriteTextFormat,
+    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, IDWriteFactory, IDWriteTextFormat,
 };
 use windows::Win32::Graphics::Dwm::{
     DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION,
@@ -247,14 +246,8 @@ impl Picker {
         let format = crate::render::text_format(&self.dwrite, family, DWRITE_FONT_WEIGHT_NORMAL, size)?;
         unsafe {
             format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
-            let sign = self.dwrite.CreateEllipsisTrimmingSign(&format)?;
-            let trimming = DWRITE_TRIMMING {
-                granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
-                delimiter: 0,
-                delimiterCount: 0,
-            };
-            format.SetTrimming(&trimming, &sign)?;
         }
+        crate::render::cut_with_ellipsis(&self.dwrite, &format)?;
         Ok(format)
     }
 

@@ -30,7 +30,7 @@ A top bar and a dock like those of macOS, for Windows 11, in Rust + Win32 (crate
   - `picker.rs`, DWM thumbnails when there are 2 or more windows.
   - `frame.rs`, the clock of frames with `DwmFlush`.
   - `icons.rs`, icons of the files themselves (`IExtractIconW`) or, if they have none, through `IShellItemImageFactory`, and WIC. Each one is kept with the date and size of its files. `Dock::renew_icons` looks at them when the dock comes up and, while it is in sight, when windows come and go, so an app that is updated changes its icon by itself.
-- The rest of the bar is in `audio.rs` (Core Audio with callbacks), `network.rs` (WLAN + NLM), `weather.rs` (Open-Meteo through WinHTTP in a thread, every 15 minutes, with icons drawn by hand in `render.rs` because Segoe Fluent does not have the whole set, in the degrees of the country set in Windows), `city.rs` (choosing the city), `sysinfo.rs`, `clock.rs`, `foreground.rs` (name of the active app) and `theme.rs`.
+- The rest of the bar is in `audio.rs` (Core Audio with callbacks), `network.rs` (WLAN + NLM), `weather.rs` (Open-Meteo through WinHTTP in a thread, every 15 minutes, with icons drawn by hand in `render.rs` because Segoe Fluent does not have the whole set, in the degrees of the country set in Windows), `city.rs` (choosing the city), `sysinfo.rs`, `clock.rs`, `foreground.rs` (name of the active app, and the whole title if it is just the name and something in brackets, like "Mail (3)") and `theme.rs`.
 - `i18n.rs`, the language of the menus. Every text that is seen goes through `t("English", "Español")`. The one chosen in the menu of the bar goes before the one of Windows, and `MACWIN_LANG=en` or `es` before both. The log and the command line are only in English.
 
 ## Known traps
