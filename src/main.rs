@@ -100,6 +100,11 @@ const TIMER_DEV_REFRESH: usize = 5;
 const TIMER_DEV_LAUNCH: usize = 6;
 /// Next download of the weather.
 const TIMER_WEATHER: usize = 7;
+/// While an environment that is being restarted finishes closing.
+const TIMER_DEV_RESTART: usize = 8;
+const DEV_RESTART_EVERY_MS: u32 = 100;
+/// If it has not closed by then, it is not started again.
+const DEV_RESTART_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 /// How often the weather is updated, and when to try again if it fails.
 const WEATHER_EVERY_MS: u32 = 15 * 60 * 1000;
 const WEATHER_RETRY_MS: u32 = 2 * 60 * 1000;
@@ -122,12 +127,13 @@ const MENU_LANGUAGE: i32 = 105;
 const MENU_STARTUP: i32 = 106;
 const MENU_STYLE_BASE: i32 = 200;
 // Menu of environments, 300 + 10·environment + action (0 close, 1 folder, 2-5
-// ports, 6 saved address).
+// ports, 6 saved address, 7 restart).
 const MENU_DEV_ALL: i32 = 298;
 const MENU_DEV_WSL: i32 = 299;
 const MENU_DEV_BASE: i32 = 300;
 const MENU_DEV_PORTS: usize = 4;
 const MENU_DEV_URL: i32 = 6;
+const MENU_DEV_RESTART: i32 = 7;
 // Environments that can be started, 1000 + position in the list.
 const MENU_LAUNCH_OTHER: i32 = 999;
 const MENU_LAUNCH_BASE: i32 = 1000;
@@ -140,6 +146,7 @@ const MENU_PROJECT_FOLDER: i32 = 3;
 const MENU_PROJECT_EDIT: i32 = 4;
 const MENU_PROJECT_REMOVE: i32 = 5;
 const MENU_PROJECT_CLOSE: i32 = 6;
+const MENU_PROJECT_RESTART: i32 = 7;
 /// The pin of Segoe Fluent Icons, for a pinned environment.
 const GLYPH_PIN: char = '\u{E718}';
 
@@ -420,12 +427,22 @@ struct App {
     launcher: launcher::Catalog,
     /// Started from the bar and not answering yet.
     launches: Vec<PendingLaunch>,
+    /// Environments that are closing to start again.
+    restarts: Vec<PendingRestart>,
     /// Started from the bar a moment ago. They count from the start (otherwise,
     /// once nobody waits for them, they would leave the bar until they reach the
     /// minimum age of `devenv`).
     launched: Vec<(std::path::PathBuf, std::time::Instant)>,
     /// When the weather that is shown arrived.
     weather_at: Option<std::time::Instant>,
+}
+
+/// An environment that is being restarted.
+struct PendingRestart {
+    project: launcher::Project,
+    /// What was closed. Its ports are free when all of it is gone.
+    closing: Vec<devenv::ProcId>,
+    deadline: std::time::Instant,
 }
 
 /// An environment that has just been started. It opens in the browser when it answers.
@@ -619,10 +636,11 @@ impl App {
             y: window.top + (render::BAR_HEIGHT * scale).round() as i32 + 2,
         };
         self.launcher.refresh();
-        let known = self.dev.envs.iter().map(|e| self.launcher.get(&e.dir).cloned()).collect();
+        let known: Vec<_> = self.dev.envs.iter().map(|e| self.launcher.get(&e.dir).cloned()).collect();
+        let again = self.dev.envs.iter().zip(&known).map(|(e, p)| launcher::again(e, p.as_ref())).collect();
         let idle = self.launcher.idle(&self.dev.envs);
         let switches = switches::load();
-        Some(DevMenu { snapshot: self.dev.clone(), known, idle, switches, at, light: self.state.light })
+        Some(DevMenu { snapshot: self.dev.clone(), known, again, idle, switches, at, light: self.state.light })
     }
 
     fn dev_action(&mut self, action: DevAction, snapshot: &devenv::Snapshot) {
@@ -637,12 +655,17 @@ impl App {
                     devenv::kill(env);
                 }
             }
+            DevAction::Restart(index, project) => {
+                if let Some(env) = snapshot.envs.get(index) {
+                    self.restart_project(env, project);
+                }
+            }
             DevAction::Wsl => devenv::shutdown_wsl(),
             DevAction::Open(target) => {
                 shell_open(&target);
                 return;
             }
-            DevAction::Start(project) => self.start_project(&project),
+            DevAction::Start(project) => self.start_project(&project, true),
             DevAction::StartFolder(folder) => {
                 let project = self.launcher.add(&folder);
                 if project.command.is_empty() {
@@ -650,7 +673,7 @@ impl App {
                     log::log(&format!("no command for {}, projects.txt opens to write it", folder.display()));
                     shell_open(&launcher::Catalog::path().to_string_lossy());
                 } else if !snapshot.envs.iter().any(|e| e.dir == project.dir) {
-                    self.start_project(&project);
+                    self.start_project(&project, true);
                 }
             }
             DevAction::Pin(dir, on) => self.launcher.set_pinned(&dir, on),
@@ -667,7 +690,41 @@ impl App {
         }
     }
 
-    fn start_project(&mut self, project: &launcher::Project) {
+    /// Closes an environment and, once it is gone, starts it again.
+    fn restart_project(&mut self, env: &devenv::Env, project: launcher::Project) {
+        self.restarts.retain(|r| r.project.dir != project.dir);
+        self.restarts.push(PendingRestart {
+            project,
+            closing: devenv::kill(env),
+            deadline: std::time::Instant::now() + DEV_RESTART_TIMEOUT,
+        });
+        unsafe {
+            SetTimer(Some(self.main), TIMER_DEV_RESTART, DEV_RESTART_EVERY_MS, None);
+        }
+    }
+
+    /// Starts what was closed to be restarted and is already gone. Before that its ports
+    /// are still taken, and many servers would move to the next one.
+    fn check_restarts(&mut self) {
+        for r in std::mem::take(&mut self.restarts) {
+            if !devenv::any_alive(&r.closing) {
+                // Its page is already open in the browser.
+                self.start_project(&r.project, false);
+            } else if std::time::Instant::now() < r.deadline {
+                self.restarts.push(r);
+            } else {
+                log::log(&format!("not restarted, it did not close: {}", r.project.dir.display()));
+            }
+        }
+        if self.restarts.is_empty() {
+            unsafe {
+                let _ = KillTimer(Some(self.main), TIMER_DEV_RESTART);
+            }
+        }
+    }
+
+    /// With `browse`, its address opens in the browser when it answers.
+    fn start_project(&mut self, project: &launcher::Project, browse: bool) {
         if let Err(e) = launcher::start(project) {
             log::log(&format!("{} could not be started: {e}", project.cwd.display()));
             return;
@@ -675,6 +732,9 @@ impl App {
         self.launched.retain(|(dir, _)| *dir != project.dir);
         self.launched.push((project.dir.clone(), std::time::Instant::now()));
         self.launches.retain(|l| l.dir != project.dir);
+        if !browse {
+            return;
+        }
         self.launches.push(PendingLaunch {
             dir: project.dir.clone(),
             url: project.url.clone(),
@@ -1003,6 +1063,8 @@ struct DevMenu {
     snapshot: devenv::Snapshot,
     /// What is saved about each running environment (same order as `snapshot.envs`).
     known: Vec<Option<launcher::Project>>,
+    /// How to start each of them again, if it is known (same order).
+    again: Vec<Option<launcher::Project>>,
     /// What can be started.
     idle: Vec<launcher::Project>,
     switches: Vec<switches::Switch>,
@@ -1013,6 +1075,8 @@ struct DevMenu {
 /// What has been asked for in the menu of environments.
 enum DevAction {
     Close(usize),
+    /// Close it and start it again.
+    Restart(usize, launcher::Project),
     CloseAll,
     Wsl,
     /// A folder or an address.
@@ -1068,6 +1132,9 @@ fn dev_entries(menu: &DevMenu) -> Vec<glassmenu::Entry> {
             }
         }
         entries.push(Entry::item(base + 1, t("Open folder", "Abrir carpeta")));
+        if menu.again.get(i).is_some_and(Option::is_some) {
+            entries.push(Entry::item(base + MENU_DEV_RESTART, t("Restart", "Reiniciar")));
+        }
         let processes = if env.processes == 1 { t("process", "proceso") } else { t("processes", "procesos") };
         entries.push(
             Entry::item(base, t("Close", "Cerrar"))
@@ -1114,19 +1181,20 @@ fn dev_entries(menu: &DevMenu) -> Vec<glassmenu::Entry> {
 }
 
 /// Options of a project (right click). They come up under the pointer, over the
-/// menu of environments, which stays open. With `running` it offers to close it
-/// instead of starting it.
+/// menu of environments, which stays open. With `running` it offers to restart it
+/// (if `can_start`) and to close it, instead of starting it.
 fn show_project_menu(
     popup: &mut glassmenu::Popup,
     project: Option<&launcher::Project>,
     running: bool,
+    can_start: bool,
 ) -> glassmenu::Choice {
     use glassmenu::Entry;
     let mut entries = Vec::new();
     if running {
+        entries.push(Entry::item(MENU_PROJECT_RESTART, t("Restart", "Reiniciar")).enabled(can_start));
         entries.push(Entry::item(MENU_PROJECT_CLOSE, t("Close", "Cerrar")));
     } else {
-        let can_start = project.is_some_and(|p| !p.command.is_empty());
         entries.push(Entry::item(MENU_PROJECT_START, t("Start", "Arrancar")).enabled(can_start));
     }
     entries.push(Entry::item(MENU_PROJECT_FOLDER, t("Open folder", "Abrir carpeta")));
@@ -1203,7 +1271,7 @@ fn dev_choice(choice: glassmenu::Choice, menu: &DevMenu, popup: &mut glassmenu::
             if !choice.right {
                 return Act(DevAction::Start(project.clone()));
             }
-            let sub = show_project_menu(popup, Some(project), false);
+            let sub = show_project_menu(popup, Some(project), false, !project.command.is_empty());
             match sub.id {
                 MENU_PROJECT_START => Act(DevAction::Start(project.clone())),
                 MENU_PROJECT_FOLDER => Act(DevAction::Open(project.dir.to_string_lossy().into_owned())),
@@ -1219,9 +1287,12 @@ fn dev_choice(choice: glassmenu::Choice, menu: &DevMenu, popup: &mut glassmenu::
                 return Close;
             };
             let known = menu.known.get(index).and_then(Option::as_ref);
+            let again = menu.again.get(index).and_then(Option::as_ref);
+            let restart = || again.map_or(Close, |p| Act(DevAction::Restart(index, p.clone())));
             if choice.right {
-                let sub = show_project_menu(popup, known, true);
+                let sub = show_project_menu(popup, known, true, again.is_some());
                 return match sub.id {
+                    MENU_PROJECT_RESTART => restart(),
                     MENU_PROJECT_CLOSE => Act(DevAction::Close(index)),
                     MENU_PROJECT_FOLDER => Act(DevAction::Open(env.dir.to_string_lossy().into_owned())),
                     MENU_PROJECT_PIN => known.map_or(Stay, |p| Act(DevAction::Pin(p.dir.clone(), !p.pinned))),
@@ -1232,6 +1303,7 @@ fn dev_choice(choice: glassmenu::Choice, menu: &DevMenu, popup: &mut glassmenu::
             }
             let open = match action {
                 0 => return Act(DevAction::Close(index)),
+                MENU_DEV_RESTART => return restart(),
                 1 => Some(env.dir.to_string_lossy().into_owned()),
                 MENU_DEV_URL => known.map(|p| p.url.clone()),
                 n => env.ports.get(n as usize - 2).map(|port| format!("http://localhost:{port}")),
@@ -1380,6 +1452,9 @@ fn main_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                     TIMER_WEATHER => {
                         let _ = KillTimer(Some(hwnd), TIMER_WEATHER);
                         weather::fetch_async(hwnd);
+                    }
+                    TIMER_DEV_RESTART => {
+                        with_app(App::check_restarts);
                     }
                     TIMER_DEV_LAUNCH => {
                         with_app(|app| app.refresh_dev());
@@ -1845,6 +1920,7 @@ fn main() -> Result<()> {
             dev: devenv::Snapshot::default(),
             launcher: launcher::Catalog::load(),
             launches: Vec::new(),
+            restarts: Vec::new(),
             launched: Vec::new(),
             weather_at: None,
         };

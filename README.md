@@ -39,7 +39,7 @@ macwin sees the development servers that are running (Node, PHP, Python, Ruby, D
 
 <img src="assets/projects.png" width="480" alt="Menu with two projects that are running, their addresses and their memory, and the ones that can be started again">
 
-- Open the address of each project or its folder, see how much memory it takes, and close it with everything that hangs from it.
+- Open the address of each project or its folder, see how much memory it takes, and restart it or close it with everything that hangs from it.
 - Projects that are not running stay in the list. A click starts them in a tab of Windows Terminal, with their usual command, and opens the browser when they answer.
 - Shut down WSL and Docker when they are no longer needed.
 

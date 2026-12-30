@@ -190,10 +190,7 @@ impl Catalog {
             }
             // The usual command of the folder before the one that was seen, because an agent may
             // have started it with another port or other options.
-            let Some(command) = guess_command(cwd)
-                .or_else(|| friendly_command(cmdline, cwd))
-                .filter(|c| !c.trim().is_empty() && !c.contains(['\n', '\r']))
-            else {
+            let Some(command) = guess_command(cwd).or_else(|| friendly_command(cmdline, cwd)).filter(|c| one_line(c)) else {
                 continue;
             };
             let url = guess_url(cwd, &env.dir, &command);
@@ -256,6 +253,26 @@ impl Catalog {
         self.save();
         p
     }
+}
+
+/// How to start again something that is running, with its saved command or, if it is not
+/// in the list (a worktree, a throwaway folder…), with the one that was seen, which is
+/// not written down. `None` if there is no way to know.
+pub fn again(env: &Env, known: Option<&Project>) -> Option<Project> {
+    if let Some(p) = known.filter(|p| !p.command.trim().is_empty() && p.cwd.is_dir()) {
+        return Some(p.clone());
+    }
+    let (cwd, cmdline) = env.launch.as_ref()?;
+    let command = friendly_command(cmdline, cwd).filter(|c| one_line(c) && cwd.is_dir())?;
+    let mut p = Project::new(false, today(), cwd.clone(), String::new(), command);
+    p.dir = env.dir.clone();
+    p.name = env.name.clone();
+    Some(p)
+}
+
+/// Can the command be kept in a line of the file?
+fn one_line(command: &str) -> bool {
+    !command.trim().is_empty() && !command.contains(['\n', '\r'])
 }
 
 // ---------- Which folders are projects ----------
@@ -649,6 +666,27 @@ pub fn start(p: &Project) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starts_again_with_the_saved_command_or_the_one_seen() {
+        let cwd = std::env::current_dir().unwrap();
+        let mut env = Env {
+            name: "shop".into(),
+            dir: cwd.clone(),
+            roots: Vec::new(),
+            processes: 1,
+            bytes: 0,
+            ports: vec![5173],
+            launch: Some((cwd.clone(), r#""C:\nodejs\node.exe" "C:\nodejs\node_modules\npm\bin\npm-cli.js" run web"#.into())),
+        };
+        let saved = Project::new(true, today(), cwd.clone(), String::new(), "composer dev".into());
+        assert_eq!(again(&env, Some(&saved)).unwrap().command, "composer dev");
+        let blank = Project { command: String::new(), ..saved };
+        assert_eq!(again(&env, Some(&blank)).unwrap().command, "npm run web");
+        assert_eq!(again(&env, None).unwrap().dir, env.dir);
+        env.launch = None;
+        assert!(again(&env, None).is_none());
+    }
 
     #[test]
     fn dates_round_trip() {

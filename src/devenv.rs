@@ -553,9 +553,9 @@ pub fn listening_ports() -> Vec<(u32, u16)> {
 pub const CLOSED_EXIT_CODE: u32 = 0xC000_013A;
 
 /// Closes an environment, that is, each root that is still the same one (same pid and creation
-/// time) and everything that hangs from it right now, from the leaves up. Returns how
-/// many processes were closed.
-pub fn kill(env: &Env) -> usize {
+/// time) and everything that hangs from it right now, from the leaves up. Returns the
+/// ones it closed, which may take a moment to be gone (`any_alive`).
+pub fn kill(env: &Env) -> Vec<ProcId> {
     let procs = processes();
     let by_pid: HashMap<u32, &Proc> = procs.iter().map(|p| (p.id.pid, p)).collect();
     let mut children: HashMap<u32, Vec<&Proc>> = HashMap::new();
@@ -579,7 +579,7 @@ pub fn kill(env: &Env) -> usize {
             i += 1;
         }
     }
-    let mut killed = 0;
+    let mut killed = Vec::new();
     for id in order.iter().rev() {
         let Some(h) = open(id.pid, PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION) else {
             continue;
@@ -588,11 +588,16 @@ pub fn kill(env: &Env) -> usize {
             continue;
         }
         if unsafe { TerminateProcess(h.0, CLOSED_EXIT_CODE) }.is_ok() {
-            killed += 1;
+            killed.push(*id);
         }
     }
-    crate::log::log(&format!("environment closed: {} ({killed} processes)", env.dir.display()));
+    crate::log::log(&format!("environment closed: {} ({} processes)", env.dir.display(), killed.len()));
     killed
+}
+
+/// Is any of these processes still there? Until they are gone, their ports are taken.
+pub fn any_alive(ids: &[ProcId]) -> bool {
+    processes().iter().any(|p| ids.contains(&p.id))
 }
 
 fn creation_time(h: &Handle) -> Option<i64> {
