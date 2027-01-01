@@ -350,6 +350,24 @@ pub(crate) fn relaunch_name(hwnd: HWND) -> Option<String> {
     store_string(&store, &PKEY_AppUserModel_RelaunchDisplayNameResource).filter(|n| !n.starts_with('@'))
 }
 
+/// Name of a web page opened as an app (`chrome --app=…`, or installed from the browser), which
+/// has a window of its own. It is the one it asks to be opened again with or, otherwise, its
+/// title. `None` for the ordinary windows of the browser.
+pub(crate) fn web_app_name(hwnd: HWND) -> Option<String> {
+    let store = unsafe { SHGetPropertyStoreForWindow::<IPropertyStore>(hwnd) }.ok()?;
+    if !is_web_app(&store_string(&store, &PKEY_AppUserModel_ID)?) {
+        return None;
+    }
+    relaunch_name(hwnd).or_else(|| Some(window_title(hwnd)).filter(|t| !t.trim().is_empty()))
+}
+
+/// Chromium builds the identity of an app with its address ("Chrome.localhost_/.chrome.Default")
+/// or its id ("Chrome._crx_abc"), always with a low line. The one of a profile only has letters,
+/// numbers and dots ("Chrome.UserData.Profile1").
+fn is_web_app(aumid: &str) -> bool {
+    aumid.contains('_')
+}
+
 /// Windows of apps, from the most recent (the topmost) to the oldest.
 pub fn task_windows() -> Vec<TaskWindow> {
     let mut all: Vec<HWND> = Vec::new();
@@ -580,6 +598,16 @@ mod tests {
         assert_eq!(profile_name("Ana (Work) - Chrome"), "Chrome · Work");
         assert_eq!(profile_name("Ana - Chrome"), "Chrome · Ana");
         assert_eq!(profile_name("Spotify"), "Spotify");
+    }
+
+    #[test]
+    fn tells_web_apps_from_browser_profiles() {
+        for app in ["Chrome.localhost_/.chrome.Default", "Chrome._crx_abcdef", "MSEdge.example.com_/.Default"] {
+            assert!(is_web_app(app), "{app}");
+        }
+        for profile in ["Chrome", "Chrome.UserData.Profile1", "Brave.UserData.Profile1"] {
+            assert!(!is_web_app(profile), "{profile}");
+        }
     }
 
     #[test]

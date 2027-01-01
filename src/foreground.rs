@@ -75,6 +75,12 @@ impl NameCache {
             "electron" => {
                 return crate::dock::apps::relaunch_name(hwnd).or_else(|| non_empty(window_title(hwnd)));
             }
+            // A web page opened as an app is not "Google Chrome" for whoever uses it.
+            "chrome" | "msedge" | "brave" | "vivaldi" | "opera" | "chromium" => {
+                if let Some(name) = crate::dock::apps::web_app_name(hwnd) {
+                    return Some(name);
+                }
+            }
             _ => {}
         }
 
